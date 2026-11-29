@@ -10,11 +10,13 @@ import RecordEditor from '../../components/sf10/RecordEditor.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentsForTeacher, getClassLabel, getSF10, getSubjectIdsForTeacherInClass } from '../../services/academicRecords.js';
 import { cn } from '../../lib/utils.js';
-import { groupStudents, studentRegisterName } from '../../lib/studentOrder.js';
+import { groupStudents, studentGroup, studentRegisterName } from '../../lib/studentOrder.js';
+import StudentGroupTabs from '../../components/ui/StudentGroupTabs.jsx';
 
 export default function TeacherAcademicRecords() {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
+  const [sexFilter, setSexFilter] = useState('all');
   const [, refresh] = useState(0);
   const students = getStudentsForTeacher(user.id);
   const [selectedId, setSelectedId] = useState(students[0]?.studentId ?? null);
@@ -37,11 +39,12 @@ export default function TeacherAcademicRecords() {
         <Card className="no-print h-fit">
           <CardBody>
             <Input icon={Search} placeholder="Search students" value={query} onChange={(e) => setQuery(e.target.value)} className="mb-3" />
+            <StudentGroupTabs students={filtered} value={sexFilter} onChange={setSexFilter}/>
             <div className="max-h-[32rem] space-y-1 overflow-y-auto scrollbar-thin">
-              {filtered.length === 0 ? (
+              {filtered.filter(student => sexFilter === 'all' || studentGroup(student) === sexFilter).length === 0 ? (
                 <EmptyState icon={Users} title="No students found" />
               ) : (
-                groupStudents(filtered).map(group => <section key={group.label}>
+                groupStudents(filtered.filter(student => sexFilter === 'all' || studentGroup(student) === sexFilter)).map(group => <section key={group.label} className="mb-4 rounded-xl border border-slate-200 p-1">
                   <h3 className="px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-brand-800">{group.label} · {group.items.length}</h3>
                   {group.items.map((s) => (
                   <button

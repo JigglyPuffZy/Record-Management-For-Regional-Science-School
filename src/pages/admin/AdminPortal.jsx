@@ -13,7 +13,8 @@ import { apiPost } from '../../lib/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { formatClassLabel } from '../../lib/utils.js';
 import { isAccountBanned, accountDisplayStatus, ACCOUNT_LISTS, accountStatusLabel, accountListStatus, accountListCounts } from '../../lib/accountStatus.js';
-import { groupStudents, studentRegisterName } from '../../lib/studentOrder.js';
+import { groupStudents, studentGroup, studentRegisterName } from '../../lib/studentOrder.js';
+import StudentGroupTabs from '../../components/ui/StudentGroupTabs.jsx';
 
 const date = value => value ? new Date(value).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const tone = status => status === 'approved' ? 'emerald' : ['rejected', 'banned'].includes(status) ? 'rose' : 'amber';
@@ -27,6 +28,7 @@ export default function AdminPortal({ view }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [role, setRole] = useState('all');
+  const [sexFilter, setSexFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const [decision, setDecision] = useState('approved');
@@ -47,7 +49,7 @@ export default function AdminPortal({ view }) {
   }, []);
   useEffect(() => { load(); }, [load, location.key]);
   useEffect(() => {
-    if (view === 'registrations' && notificationId) { setRole('all'); setQuery(''); }
+    if (view === 'registrations' && notificationId) { setRole('all'); setSexFilter('all'); setQuery(''); }
   }, [view, notificationId]);
   useEffect(() => {
     if (view === 'registrations' && notificationId && !loading) document.getElementById(`registration-${notificationId}`)?.scrollIntoView({ block: 'center' });
@@ -94,6 +96,9 @@ export default function AdminPortal({ view }) {
   const filtered = scoped.filter(account => filterStatus === 'all' || accountDisplayStatus(account) === filterStatus);
   const titles = { dashboard: 'Admin overview', registrations: filterStatus === 'all' ? 'Registration directory' : `${accountStatusLabel(filterStatus)} registrations`, accounts: filterStatus === 'all' ? 'Account management' : `${accountStatusLabel(filterStatus)} accounts` };
   const learnerForAccount = account => ({ ...account.details, studentId: account.linked_id, lrn: account.identifier, name: account.name });
+  const studentAccounts = filtered.filter(account => account.role === 'student');
+  const teacherAccounts = filtered.filter(account => account.role === 'teacher');
+  const studentGroups = groupStudents(studentAccounts.filter(account => sexFilter === 'all' || studentGroup(learnerForAccount(account)) === sexFilter), learnerForAccount);
   function accountCard(account) {
     const cls = data.classes.find(c => c.id === (account.details.approvedClassId || account.details.classId));
     const assignments = data.assignments.filter(a => a.teacher_id === account.linked_id);
@@ -138,7 +143,15 @@ export default function AdminPortal({ view }) {
         <Select id="role-filter" label="Role" value={role} onChange={event => setRole(event.target.value)} options={[{ value: 'all', label: 'Teachers & students' }, { value: 'teacher', label: 'Teachers' }, { value: 'student', label: 'Students' }]}/>
       </CardBody></Card>
       <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{filterStatus === 'all' ? 'All accounts' : `${accountStatusLabel(filterStatus)} accounts`}</h2><p role="status" className="text-sm text-slate-500">{filtered.length} account{filtered.length === 1 ? '' : 's'}</p></div>
-      <div className="space-y-4">{filtered.length ? role === 'student' ? groupStudents(filtered, learnerForAccount).map(group => <section key={group.label} className="space-y-4"><h3 className="text-sm font-bold uppercase tracking-wide text-brand-800">{group.label} · {group.items.length}</h3>{group.items.map(accountCard)}</section>) : filtered.map(accountCard) : <Card><CardBody><p className="text-slate-500">No accounts found in this list.</p></CardBody></Card>}</div>
+      <div className="space-y-6">
+        {teacherAccounts.length > 0 && <section className="space-y-4"><h3 className="text-lg font-bold text-slate-900">Teachers ({teacherAccounts.length})</h3>{teacherAccounts.map(accountCard)}</section>}
+        {role !== 'teacher' && studentAccounts.length > 0 && <section>
+          <h3 className="mb-3 text-lg font-bold text-slate-900">Students ({studentAccounts.length})</h3>
+          <StudentGroupTabs students={studentAccounts.map(learnerForAccount)} value={sexFilter} onChange={setSexFilter}/>
+          <div className="space-y-6">{studentGroups.length ? studentGroups.map(group => <section key={group.label} className="space-y-4 rounded-2xl border border-brand-100 bg-brand-50/40 p-4"><h4 className="text-lg font-bold text-brand-900">{group.label} students ({group.items.length})</h4>{group.items.map(accountCard)}</section>) : <Card><CardBody><p className="text-slate-500">No students in this group.</p></CardBody></Card>}</div>
+        </section>}
+        {!filtered.length && <Card><CardBody><p className="text-slate-500">No accounts found in this list.</p></CardBody></Card>}
+      </div>
     </>}
     <Modal open={!!selected} onClose={() => !saving && setSelected(null)} title={decision === 'approved' ? 'Verify and approve account' : 'Decline registration'}>
       {selected && <form onSubmit={submit} className="space-y-5"><p className="text-sm"><strong>{selected.name}</strong> · {selected.role}<br/>{selected.email}</p>

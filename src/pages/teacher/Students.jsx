@@ -9,7 +9,7 @@ import Select from '../../components/ui/Select.jsx';
 import { Table, THead, TBody, Th, Td } from '../../components/ui/Table.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import Badge from '../../components/ui/Badge.jsx';
-import StudentGroupRow from '../../components/ui/StudentGroupRow.jsx';
+import StudentGroupTabs from '../../components/ui/StudentGroupTabs.jsx';
 import { groupStudents, studentGroup, studentRegisterName } from '../../lib/studentOrder.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentsForTeacher, getClassesForTeacher, getClassLabel, getGeneralAverage, subscribeToGrades } from '../../services/academicRecords.js';
@@ -33,10 +33,10 @@ export default function TeacherStudents() {
       const matchesClass = classFilter === 'all' || s.classId === classFilter;
       const matchesQuery =
         !q || s.name.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q) || s.lrn.includes(q);
-      return matchesClass && matchesQuery && (sexFilter === 'all' || studentGroup(s) === sexFilter);
+      return matchesClass && matchesQuery;
     });
-  }, [students, query, classFilter, sexFilter]);
-  const groups = groupStudents(filtered);
+  }, [students, query, classFilter]);
+  const groups = groupStudents(filtered.filter(student => sexFilter === 'all' || studentGroup(student) === sexFilter));
 
   return (
     <PageContainer
@@ -46,7 +46,7 @@ export default function TeacherStudents() {
       actions={<Link to="/teacher/students/create"><Button icon={UserPlus}>Create Student Account</Button></Link>}
     >
       <Card className="mb-5">
-        <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+        <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <Input
               label="Search"
@@ -62,15 +62,14 @@ export default function TeacherStudents() {
             onChange={(e) => setClassFilter(e.target.value)}
             options={[{ value: 'all', label: 'All Sections' }, ...classes.map((c) => ({ value: c.id, label: getClassLabel(c.id) }))]}
           />
-          <Select label="Group" value={sexFilter} onChange={event => setSexFilter(event.target.value)} options={[{ value: 'all', label: 'Male & Female' }, { value: 'Male', label: 'Male' }, { value: 'Female', label: 'Female' }]}/>
         </CardBody>
       </Card>
 
-      <Card>
+      <StudentGroupTabs students={filtered} value={sexFilter} onChange={setSexFilter}/>
+      <div className="space-y-5">
+      {groups.length === 0 ? <Card><CardBody><EmptyState icon={Users} title="No students found" description="Try another student group, search term, or section."/></CardBody></Card> : groups.map(group => <Card key={group.label}>
         <CardBody className="p-5">
-          {filtered.length === 0 ? (
-            <EmptyState icon={Users} title="No students found" description="Try a different search term or section filter." />
-          ) : (
+          <h2 className="mb-4 text-lg font-bold text-brand-900">{group.label} students <span className="text-sm font-normal text-slate-500">({group.items.length})</span></h2>
             <Table>
               <THead>
                 <tr>
@@ -82,8 +81,7 @@ export default function TeacherStudents() {
                   <Th align="right">Action</Th>
                 </tr>
               </THead>
-              {groups.map(group => <TBody key={group.label}>
-                <StudentGroupRow label={group.label} count={group.items.length} colSpan={6}/>
+              <TBody>
                 {group.items.map((s) => (
                   <tr key={s.studentId}>
                     <Td className="text-slate-500">{s.lrn}</Td>
@@ -98,11 +96,11 @@ export default function TeacherStudents() {
                     </Td>
                   </tr>
                 ))}
-              </TBody>)}
+              </TBody>
             </Table>
-          )}
         </CardBody>
-      </Card>
+      </Card>)}
+      </div>
     </PageContainer>
   );
 }

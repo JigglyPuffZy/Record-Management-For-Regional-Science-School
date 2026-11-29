@@ -95,7 +95,7 @@ For visual QA with synthetic accounts only, run `node tests/preview-ui.mjs` afte
 
 ## Maintained project files
 
-Student rosters, class records, and SF10 learner lists group Male then Female and sort each group by surname and given name. Unknown sex values appear under Unspecified. Sorting retains student IDs and their associated grades. The admin Student account filter and enrollment lists use the same grouping.
+Student rosters, class records, and SF10 learner lists group Male then Female and sort each group by surname and given name. The teacher roster has separate tables for each group, and the teacher roster, SF10 selector, and admin account directory have All students / Male / Female buttons with counts. The admin directory separates students from teachers even when both roles are selected. Unknown sex values appear under Unspecified. Sorting retains student IDs and their associated grades. Enrollment lists use the same grouping.
 
 - `src/`: the application routes, UI, grading calculations, and authorized records cache. Data comes from the server APIs.
 - `api/`: server authentication, registration review, records access, and grade writes.
