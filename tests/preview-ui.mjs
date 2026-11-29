@@ -15,6 +15,10 @@ const data = { classes, subjects: [{ id: 'MATH', name: 'Mathematics' }, { id: 'S
   { id: 'student-preview', role: 'student', identifier: '123456789012', name: 'Sample Learner', email: 'learner@example.test', status: 'pending', details: { classId: 'G10-ARCHIMEDES', verification: 'Local preview example: Enrolled in 10 - Archimedes. Registrar can confirm enrollment.' }, created_at: '2026-11-20T03:00:00Z' },
 ] };
 const learners = [1, 2].map(n => ({ student_id: `S-PREVIEW-${n}`, lrn: `12345678901${n}`, first_name: `Learner ${n}`, last_name: 'Sample', middle_name: '', name_extension: '', display_name: `Sample Learner ${n}`, birthdate: '2011-02-03', sex: 'Female', class_id: 'G10-ARCHIMEDES', status: 'Active', updated_at: '2026-11-26T00:00:00Z' }));
+data.accounts.push(
+  { id: 'active-teacher-preview', role: 'teacher', identifier: 't-active-preview', linked_id: 'T-ACTIVE-PREVIEW', name: 'Sample Active Teacher', email: 'active-teacher@example.test', status: 'approved', details: { approvedClassId: 'G10-ARCHIMEDES' }, created_at: '2026-11-20T04:00:00Z' },
+  { id: 'banned-student-preview', role: 'student', identifier: '000000000099', linked_id: 'S-BANNED-PREVIEW', name: 'Sample Banned Student', email: 'banned-student@example.test', status: 'approved', details: { approvedClassId: 'G10-ARCHIMEDES', authVersion: 1, accessRestriction: { banned: true, reason: 'Synthetic access restriction for visual preview.', changedAt: '2026-11-26T00:00:00Z', changedBy: admin.id } }, created_at: '2026-11-20T05:00:00Z' },
+);
 const grades = learners.map(student => ({ student_id: student.student_id, class_id: 'G10-ARCHIMEDES', subject_id: 'MATH', school_year_id: '2026-2027', grade_level: 'Grade 10', quarter1: null, quarter2: null, quarter3: null, quarter4: null, final_grade: null }));
 createServer(async (req, res) => {
   try {
@@ -46,7 +50,7 @@ createServer(async (req, res) => {
           const pending = data.accounts.filter(account => account.status === 'pending' && account.role !== 'admin');
           return res.end(JSON.stringify({ total: pending.length, notifications: pending.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8).map(({ id, role, name, created_at }) => ({ id, role, name, created_at })) }));
         }
-        if (body.action === 'review') { res.statusCode = 400; return res.end(JSON.stringify({ error: 'Visual preview only. No registrations are changed.' })); }
+        if (['review', 'ban', 'unban', 'delete'].includes(body.action)) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'Visual preview only. No accounts are changed.' })); }
         return res.end(JSON.stringify(data));
       }
       res.statusCode = 404; return res.end('{}');

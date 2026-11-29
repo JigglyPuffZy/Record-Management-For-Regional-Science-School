@@ -1,4 +1,5 @@
 // Authorized learner profiles loaded from the server. Passwords are never cached.
+import { sortStudents } from '../lib/studentOrder.js';
 let students = [];
 
 export function setStudentsCache(rows) {
@@ -10,5 +11,5 @@ export function getStudentById(studentId) {
 }
 
 export function getStudentsByClass(classId) {
-  return students.filter(student => student.classId === classId);
+  return sortStudents(students.filter(student => student.classId === classId));
 }

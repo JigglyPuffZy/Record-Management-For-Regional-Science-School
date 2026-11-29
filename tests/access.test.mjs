@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { hashPassword, verifyPassword, signSession, readSessionToken, validateRegistration } from '../api/_lib/access.js';
 import { createHandler as access } from '../api/access.js';
 import { createHandler as admin } from '../api/admin.js';
@@ -21,7 +22,7 @@ function database(tables = {}, rpcResult = { error: null }) {
       let payload, operation = 'select', projection = '*', single = false, maxRows, sort, includeCount = false;
       const query = {
         select(columns = '*', options = {}) { projection = columns; includeCount = !!options.count; return this; },
-        eq(key, value) { filters.push(row => key.includes('->>') ? row[key.split('->>')[0]]?.[key.split('->>')[1]] === value : key.includes('.') ? true : row[key] === value); return this; },
+        eq(key, value) { filters.push(row => key.includes('->>') ? row[key.split('->>')[0]]?.[key.split('->>')[1]] === value : key === 'details' && typeof value === 'string' ? JSON.stringify(row.details) === value : key.includes('.') ? true : row[key] === value); return this; },
         in(key, values) { filters.push(row => values.includes(row[key])); return this; },
         order(key, options = {}) { sort = { key, ascending: options.ascending !== false }; return this; },
         limit(value) { maxRows = value; return this; },
@@ -338,4 +339,95 @@ test('teacher alerts scope grade reminders to assigned subjects and active years
   assert.equal(result.body.notifications.find(item => item.id === 'grading:A:MATH').href, '/teacher/class-record?classId=A&subjectId=MATH');
   assert.ok(!JSON.stringify(result.body).includes('Private Other Learner'));
   assert.ok(!JSON.stringify(result.body).includes('OLD-SUBJECT'));
+});
+
+test('admin ban/unban blocks logins and sessions, preserves records, and requires a fresh login after unban', async () => {
+  for (const role of ['teacher', 'student']) {
+    const target = account(role);
+    target.details = { firstName: 'Preserved', verification: 'Verified by registrar' };
+    const db = database({ app_accounts: [account('admin'), target], students: [{ student_id: 'S-1', class_id: 'A' }], grade_records: [{ student_id: 'S-1', quarter1: 90 }] });
+    const change = { accountId: role, note: 'Access restricted by administrator', adminId: 'forged', details: { status: 'rejected' } };
+    assert.equal((await request(admin, db, { ...change, action: 'ban' }, 'admin')).statusCode, 200);
+    assert.equal(target.status, 'approved'); assert.equal(target.details.firstName, 'Preserved');
+    assert.equal(target.details.accessRestriction.banned, true); assert.equal(target.details.accessRestriction.changedBy, 'admin');
+    assert.equal(target.details.authVersion, 1);
+    assert.equal((await request(records, db, {}, role)).statusCode, 403);
+    assert.equal((await request(notifications, db, {}, role)).statusCode, 403);
+    const bannedLogin = await request(access, db, { action: 'login', role, id: `${role}-id`, password });
+    assert.equal(bannedLogin.statusCode, 403); assert.match(bannedLogin.body.error, /banned/); assert.equal(bannedLogin.headers['Set-Cookie'], undefined);
+    assert.equal((await request(admin, db, { ...change, action: 'ban' }, 'admin')).statusCode, 409);
+    assert.equal((await request(admin, db, { action: 'unban', accountId: role, note: 'Access restored after verification' }, 'admin')).statusCode, 200);
+    assert.equal(target.details.accessRestriction.banned, false); assert.equal(target.details.authVersion, 2);
+    assert.equal(target.details.accessHistory.length, 2);
+    assert.equal((await request(records, db, {}, role)).statusCode, 401);
+    const login = await request(access, db, { action: 'login', role, id: `${role}-id`, password });
+    assert.equal(login.statusCode, 200);
+    const cookie = login.headers['Set-Cookie'].split(';')[0];
+    assert.equal(readSessionToken(cookie.slice('sf10_access='.length)).version, 2);
+    assert.equal((await request(records, db, {}, null, { headers: { host: 'localhost', cookie } })).statusCode, 200);
+    assert.equal(db.tables.students.length, 1); assert.equal(db.tables.grade_records[0].quarter1, 90);
+  }
+});
+
+test('account controls reject nonadmins, protected admins, unverified accounts, missing reasons, and invalid reversals', async () => {
+  const db = database({ app_accounts: [account('admin'), { ...account('admin'), id: 'other-admin' }, account('teacher'), account('student', 'pending'), { ...account('student', 'rejected'), id: 'declined' }] });
+  for (const role of [null, 'teacher', 'student']) for (const action of ['ban', 'unban', 'delete']) {
+    assert.equal((await request(admin, db, { action, accountId: 'teacher', note: 'forged access change' }, role)).statusCode, role ? 403 : 401);
+  }
+  for (const accountId of ['admin', 'other-admin', 'student', 'declined']) for (const action of ['ban', 'unban']) {
+    assert.equal((await request(admin, db, { action, accountId, note: 'Verified action' }, 'admin')).statusCode, 400);
+  }
+  assert.equal((await request(admin, db, { action: 'delete', accountId: 'other-admin' }, 'admin')).statusCode, 400);
+  assert.equal((await request(admin, db, { action: 'ban', accountId: 'teacher', note: '  ' }, 'admin')).statusCode, 400);
+  assert.equal((await request(admin, db, { action: 'unban', accountId: 'teacher', note: 'Not banned' }, 'admin')).statusCode, 409);
+  assert.equal((await request(admin, db, { action: 'ban', accountId: 'missing', note: 'Verified action' }, 'admin')).statusCode, 404);
+  assert.equal(db.tables.app_accounts.find(row => row.id === 'teacher').details.accessRestriction, undefined);
+});
+
+test('concurrent profile changes are not overwritten by an account access change', async () => {
+  const target = account('teacher');
+  const db = database({ app_accounts: [account('admin'), target] });
+  const from = db.from.bind(db);
+  db.from = table => {
+    const query = from(table);
+    const update = query.update;
+    query.update = function(value) {
+      if (table === 'app_accounts') target.details = { ...target.details, firstName: 'Concurrent correction' };
+      return update.call(this, value);
+    };
+    return query;
+  };
+  const result = await request(admin, db, { action: 'ban', accountId: 'teacher', note: 'Restriction' }, 'admin');
+  assert.equal(result.statusCode, 409); assert.equal(target.details.firstName, 'Concurrent correction');
+  assert.equal(target.details.accessRestriction, undefined);
+});
+
+test('banned legacy accounts cannot migrate credentials or obtain a login session', async () => {
+  const target = { ...account('teacher'), password_hash: null, details: { accessRestriction: { banned: true } } };
+  const db = database({ app_accounts: [target], teachers: [{ teacher_id: 'T-1', demo_password: password }] });
+  const result = await request(access, db, { action: 'login', role: 'teacher', id: 'teacher-id', password });
+  assert.equal(result.statusCode, 403); assert.equal(target.password_hash, null);
+  assert.equal(db.tables.teachers[0].demo_password, password);
+});
+
+test('pre-update session cookies remain valid until account access is changed', async () => {
+  const payload = Buffer.from(JSON.stringify({ id: 'teacher', exp: Date.now() + 28800000 })).toString('base64url');
+  const signature = createHmac('sha256', process.env.APP_SESSION_SECRET).update(payload).digest('base64url');
+  const cookie = `sf10_access=${payload}.${signature}`;
+  const db = database({ app_accounts: [account('teacher')] });
+  assert.equal((await request(records, db, {}, null, { headers: { host: 'localhost', cookie } })).statusCode, 200);
+});
+
+test('access changes retain only the latest 20 history entries without discarding registration details', async () => {
+  const target = account('teacher'); target.details = { verification: 'Preserved verification' };
+  const db = database({ app_accounts: [account('admin'), target] });
+  for (let index = 0; index < 24; index++) {
+    const result = await request(admin, db, { action: index % 2 ? 'unban' : 'ban', accountId: 'teacher', note: `Verified change ${index}` }, 'admin');
+    assert.equal(result.statusCode, 200);
+  }
+  assert.equal(target.details.accessHistory.length, 20);
+  assert.equal(target.details.accessHistory[0].reason, 'Verified change 4');
+  assert.equal(target.details.accessHistory.at(-1).reason, 'Verified change 23');
+  assert.equal(target.details.verification, 'Preserved verification');
+  assert.equal(target.details.authVersion, 24);
 });

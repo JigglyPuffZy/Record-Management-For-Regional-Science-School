@@ -8,6 +8,7 @@ import Select from '../../components/ui/Select.jsx';
 import { apiPost } from '../../lib/api.js';
 import { formatClassLabel } from '../../lib/utils.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { groupStudents, studentRegisterName } from '../../lib/studentOrder.js';
 
 export default function AcademicSetup() {
   const toast = useToast();
@@ -45,6 +46,8 @@ export default function AcademicSetup() {
   const destination = data.classes.find(cls => cls.id === targetClass);
   const destinations = data.classes.filter(cls => source && cls.school_year_id > source.school_year_id && Number(cls.grade_level.replace('Grade ', '')) === Number(source.grade_level.replace('Grade ', '')) + (outcome === 'promote' ? 1 : 0));
   const assigned = data.assignments.find(item => item.class_id === assignmentClass && item.subject_id === assignmentSubject);
+  const learnerProfile = student => ({ lastName: student.last_name, firstName: student.first_name, middleName: student.middle_name, nameExtension: student.name_extension, name: student.display_name, sex: student.sex, lrn: student.lrn, studentId: student.student_id });
+  const enrollmentGroups = groupStudents(data.students.filter(student => student.class_id === sourceClass), learnerProfile);
   const reason = id => <Input id={`${id}-reason`} name="reason" label="Reason / verification note" required maxLength={1500}/>;
   const save = label => <Button type="submit" disabled={busy}>{busy ? 'Saving…' : label}</Button>;
   const panel = (title, children) => <Card><CardBody><h2 className="mb-4 text-lg font-bold">{title}</h2>{children}</CardBody></Card>;
@@ -74,7 +77,7 @@ export default function AcademicSetup() {
         <Select id="source-class" label="Current class" required placeholder="Choose a class" options={classOptions} value={sourceClass} onChange={event => { setSourceClass(event.target.value); setSelected([]); setTargetClass(''); }}/>
         <Select id="enrollment-outcome" label="Confirmed outcome" value={outcome} options={[{ value: 'promote', label: 'Promote to the next grade' }, { value: 'retain', label: 'Retain in the same grade next year' }, { value: 'graduate', label: 'Graduate (Grade 10 only)' }]} onChange={event => { setOutcome(event.target.value); setTargetClass(''); }}/>
         {outcome !== 'graduate' && <Select id="target-class" label="Next class / section" required placeholder="Choose a later school year" value={targetClass} onChange={event => setTargetClass(event.target.value)} options={destinations.map(cls => ({ value: cls.id, label: `${formatClassLabel(cls.grade_level, cls.section)} · ${cls.school_year_id}` }))}/>}
-        <fieldset className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3"><legend className="text-sm font-semibold">Select learners (up to 100)</legend>{data.students.filter(student => student.class_id === sourceClass).map(student => <label className="flex items-center gap-2 text-sm" key={student.student_id}><input type="checkbox" checked={selected.includes(student.student_id)} onChange={event => setSelected(prev => event.target.checked ? [...prev, student.student_id] : prev.filter(id => id !== student.student_id))}/>{student.display_name} · {student.lrn}</label>)}</fieldset>
+        <fieldset className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3"><legend className="text-sm font-semibold">Select learners (up to 100)</legend>{enrollmentGroups.map(group => <div key={group.label} className="space-y-2"><h3 className="pt-2 text-xs font-bold uppercase text-brand-800">{group.label} · {group.items.length}</h3>{group.items.map(student => <label className="flex items-center gap-2 text-sm" key={student.student_id}><input type="checkbox" checked={selected.includes(student.student_id)} onChange={event => setSelected(prev => event.target.checked ? [...prev, student.student_id] : prev.filter(id => id !== student.student_id))}/>{studentRegisterName(learnerProfile(student))} · {student.lrn}</label>)}</div>)}</fieldset>
         <p className="text-sm text-slate-600">{selected.length} selected. {source && `${source.grade_level} · ${source.school_year_id}`} → {outcome === 'graduate' ? 'Graduated' : destination ? `${formatClassLabel(destination.grade_level, destination.section)} · ${destination.school_year_id}` : 'Choose destination'}. All subject grades must be complete. The previous year will be preserved in SF10.</p>
         {reason('advance')}
         <label className="flex gap-2 text-sm"><input type="checkbox" required/>I verified the grades and enrollment decision for these learners.</label>

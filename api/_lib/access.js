@@ -1,5 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
+import { isAccountBanned } from '../../src/lib/accountStatus.js';
+
+export function accountSessionVersion(account) {
+  const version = account?.details?.authVersion;
+  return Number.isSafeInteger(version) && version >= 0 ? version : 0;
+}
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -45,8 +51,8 @@ function signature(value) {
   if (!key) throw new HttpError(503, 'Session configuration is missing.');
   return createHmac('sha256', key).update(value).digest('base64url');
 }
-export function signSession(id, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ id, exp: now + 8 * 60 * 60 * 1000 })).toString('base64url');
+export function signSession(id, now = Date.now(), version = 0) {
+  const payload = Buffer.from(JSON.stringify({ id, exp: now + 8 * 60 * 60 * 1000, version })).toString('base64url');
   return `${payload}.${signature(payload)}`;
 }
 export function readSessionToken(token, now = Date.now()) {
@@ -70,7 +76,9 @@ export async function requireAccount(req, db, roles = ['admin', 'teacher', 'stud
   if (!session) throw new HttpError(401, 'Please sign in again.');
   const { data, error } = await db.from('app_accounts').select('*').eq('id', session.id).single();
   check(error);
+  if (isAccountBanned(data)) throw new HttpError(403, 'Your account is banned. Please contact the school administrator.');
   if (!data || data.status !== 'approved') throw new HttpError(403, 'Your account is not approved for access.');
+  if ((session.version ?? 0) !== accountSessionVersion(data)) throw new HttpError(401, 'Your session has ended. Please sign in again.');
   if (!roles.includes(data.role)) throw new HttpError(403, 'You do not have permission for this action.');
   return data;
 }

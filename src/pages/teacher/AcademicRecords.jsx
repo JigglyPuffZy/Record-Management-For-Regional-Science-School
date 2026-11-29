@@ -10,6 +10,7 @@ import RecordEditor from '../../components/sf10/RecordEditor.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentsForTeacher, getClassLabel, getSF10, getSubjectIdsForTeacherInClass } from '../../services/academicRecords.js';
 import { cn } from '../../lib/utils.js';
+import { groupStudents, studentRegisterName } from '../../lib/studentOrder.js';
 
 export default function TeacherAcademicRecords() {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function TeacherAcademicRecords() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return students;
-    return students.filter((s) => s.name.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q));
+    return students.filter((s) => s.name.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q) || s.lrn.includes(q));
   }, [students, query]);
 
   const sf10 = selectedId ? getSF10(selectedId) : null;
@@ -40,7 +41,9 @@ export default function TeacherAcademicRecords() {
               {filtered.length === 0 ? (
                 <EmptyState icon={Users} title="No students found" />
               ) : (
-                filtered.map((s) => (
+                groupStudents(filtered).map(group => <section key={group.label}>
+                  <h3 className="px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-brand-800">{group.label} · {group.items.length}</h3>
+                  {group.items.map((s) => (
                   <button
                     key={s.studentId}
                     type="button"
@@ -52,10 +55,10 @@ export default function TeacherAcademicRecords() {
                         : 'text-slate-600 hover:bg-slate-50',
                     )}
                   >
-                    <span className="text-sm font-semibold">{s.name}</span>
+                    <span className="text-sm font-semibold">{studentRegisterName(s)}</span>
                     <span className="text-xs text-slate-500">{s.studentId} &middot; {getClassLabel(s.classId)}</span>
                   </button>
-                ))
+                ))}</section>)
               )}
             </div>
           </CardBody>

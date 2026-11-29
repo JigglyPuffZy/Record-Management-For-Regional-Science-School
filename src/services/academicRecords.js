@@ -31,6 +31,7 @@ import {
   getCurriculumForGradeLevel,
 } from '../data/curriculum.js';
 import { getDescriptorForGradeLevel } from '../lib/grading.js';
+import { sortStudents } from '../lib/studentOrder.js';
 
 let grades = [];
 let activeSchoolYear = ACTIVE_SCHOOL_YEAR;
@@ -117,7 +118,7 @@ export function getTeacher(teacherId) {
   return getTeacherById(teacherId);
 }
 export function getRoster(classId) {
-  return getStudentsByClass(classId).slice().sort((a, b) => a.name.localeCompare(b.name));
+  return getStudentsByClass(classId);
 }
 
 export function getTeachingAssignments(teacherId) {
@@ -389,7 +390,7 @@ export function getStudentsForTeacher(teacherId) {
   for (const cls of classes) {
     for (const s of getStudentsByClass(cls.id)) seen.set(s.studentId, s);
   }
-  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return sortStudents([...seen.values()]);
 }
 
 export function teacherCanViewStudent(teacherId, studentId) {

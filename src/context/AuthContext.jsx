@@ -36,7 +36,9 @@ export function AuthProvider({ children }) {
         await hydrateRecords();
         if (!disposed) { setSyncError(''); setRecordsVersion(value => value + 1); }
       } catch (err) {
-        if (!disposed) setSyncError(err.message);
+        if (!disposed && [401, 403].includes(err.status)) {
+          clearRecords(); setUser(null); setDataReady(false); setSyncError(''); setLoadError('');
+        } else if (!disposed) setSyncError(err.message);
       }
     };
     const timer = window.setInterval(refresh, 15000);

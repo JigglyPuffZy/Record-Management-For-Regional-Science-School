@@ -19,10 +19,12 @@ import {
 import { getCurriculumForGradeLevel } from '../../data/curriculum.js';
 import { formatGrade } from '../../lib/utils.js';
 import { cn } from '../../lib/utils.js';
+import StudentGroupRow from '../../components/ui/StudentGroupRow.jsx';
+import { groupStudents, studentRegisterName } from '../../lib/studentOrder.js';
 
 export default function TeacherClassDetail() {
   const { classId } = useParams();
-  const { user } = useAuth();
+  const { user, recordsVersion } = useAuth();
   const navigate = useNavigate();
 
   const cls = getClassById(classId);
@@ -33,7 +35,7 @@ export default function TeacherClassDetail() {
 
   const rows = useMemo(
     () => (activeSubject ? getClassRecordRows(classId, activeSubject) : []),
-    [classId, activeSubject],
+    [classId, activeSubject, recordsVersion],
   );
 
   if (!cls || subjectIds.length === 0) {
@@ -98,11 +100,12 @@ export default function TeacherClassDetail() {
                 <Th>Descriptor</Th>
               </tr>
             </THead>
-            <TBody>
-              {rows.map((row) => (
+            {groupStudents(rows, row => row.student).map(group => <TBody key={group.label}>
+              <StudentGroupRow label={group.label} count={group.items.length} colSpan={periods.length + 4}/>
+              {group.items.map((row) => (
                 <tr key={row.student.studentId}>
                   <Td className="text-slate-500">{row.student.lrn}</Td>
-                  <Td className="font-medium text-slate-900">{row.student.name}</Td>
+                  <Td className="font-medium text-slate-900">{studentRegisterName(row.student)}</Td>
                   {periods.map((p) => (
                     <Td key={p.id} align="right" className="tabular-nums">{formatGrade(row[p.field])}</Td>
                   ))}
@@ -117,7 +120,7 @@ export default function TeacherClassDetail() {
                   </Td>
                 </tr>
               ))}
-            </TBody>
+            </TBody>)}
           </Table>
         </CardBody>
       </Card>

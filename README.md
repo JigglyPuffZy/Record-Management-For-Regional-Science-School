@@ -38,6 +38,10 @@ Run `npm run db:check` to check the configured connection and table permissions.
 
 ## Account approval workflow
 
+The admin overview has count cards linking to separate **Pending**, **Accepted**, **Declined**, and **Banned** lists. **Admin → Accounts** also includes these list tabs, an all-accounts view, search, and role filters. Each list has its own URL so it can be reopened directly. Banned accounts appear only in Banned, even though their original approval is retained. Counts update after account decisions and access changes.
+
+**Admin → Accounts** supports banning, unbanning, and deleting teacher/student login accounts. Ban and unban require a recorded reason; the latest 20 access changes are retained on the account. Banning blocks every protected API request and login, while leaving academic profiles and grades in place. Unbanning preserves approval and requires a fresh login; earlier cookies cannot resume access. Existing teacher/student portals clear cached records when their next authorization refresh fails. Account deletion permanently removes the login while retaining academic records; administrator accounts are protected. Pending and declined registrations can also be deleted. Access controls use the existing account JSON details and require no new SQL.
+
 1. A teacher or student selects **Register for approval**, supplies their school ID/LRN, contact email, identity details, requested class, and verification information.
 2. The account stays **pending**. It cannot sign in and does not yet create a teacher profile, enrolled learner, or grade records.
    Approved teachers can also use **Students → Create Student Account** to submit a learner's registration for one of their assigned sections. These accounts also stay pending until admin approval. The review screen records the submitting teacher; teachers cannot approve the accounts they create.
@@ -90,6 +94,8 @@ The tests cover authentication and authorization, registration validation, grade
 For visual QA with synthetic accounts only, run `node tests/preview-ui.mjs` after a build and open http://127.0.0.1:4174/admin/dashboard. This isolated preview cannot approve accounts and never connects to Supabase.
 
 ## Maintained project files
+
+Student rosters, class records, and SF10 learner lists group Male then Female and sort each group by surname and given name. Unknown sex values appear under Unspecified. Sorting retains student IDs and their associated grades. The admin Student account filter and enrollment lists use the same grouping.
 
 - `src/`: the application routes, UI, grading calculations, and authorized records cache. Data comes from the server APIs.
 - `api/`: server authentication, registration review, records access, and grade writes.

@@ -1,4 +1,5 @@
-import { database, check, HttpError, postOnly, respondError, requireAccount, publicSession, signSession, sessionCookie, verifyPassword, hashPassword, validateRegistration } from './_lib/access.js';
+import { database, check, HttpError, postOnly, respondError, requireAccount, publicSession, signSession, sessionCookie, verifyPassword, hashPassword, validateRegistration, accountSessionVersion } from './_lib/access.js';
+import { isAccountBanned } from '../src/lib/accountStatus.js';
 
 export function createHandler(getDatabase = database) {
   return async function handler(req, res) {
@@ -57,15 +58,17 @@ export function createHandler(getDatabase = database) {
         const { data: legacy, error: legacyError } = await db.from(table).select('demo_password').eq(column, account.linked_id).maybeSingle();
         check(legacyError);
         valid = typeof legacy?.demo_password === 'string' && legacy.demo_password === body.password;
-        if (valid) {
+        if (valid && !isAccountBanned(account)) {
           check((await db.from('app_accounts').update({ password_hash: hashPassword(body.password) }).eq('id', account.id)).error);
           check((await db.from(table).update({ demo_password: null }).eq(column, account.linked_id)).error);
         }
       }
       if (!valid) throw new HttpError(401, 'Invalid ID/email or password.');
+      if (isAccountBanned(account)) throw new HttpError(403, 'Your account is banned. Please contact the school administrator.');
       if (account.status === 'pending') throw new HttpError(403, 'Your registration is pending administrator verification. Please wait for approval.');
       if (account.status === 'rejected') throw new HttpError(403, 'Your registration was declined. Please contact the school administrator.');
-      res.setHeader('Set-Cookie', sessionCookie(req, signSession(account.id)));
+      if (account.status !== 'approved') throw new HttpError(403, 'Your account is not approved for access.');
+      res.setHeader('Set-Cookie', sessionCookie(req, signSession(account.id, Date.now(), accountSessionVersion(account))));
       return res.status(200).json({ user: publicSession(account) });
     } catch (err) { respondError(res, err); }
   };

@@ -9,6 +9,8 @@ import Select from '../../components/ui/Select.jsx';
 import { Table, THead, TBody, Th, Td } from '../../components/ui/Table.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import Badge from '../../components/ui/Badge.jsx';
+import StudentGroupRow from '../../components/ui/StudentGroupRow.jsx';
+import { groupStudents, studentGroup, studentRegisterName } from '../../lib/studentOrder.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentsForTeacher, getClassesForTeacher, getClassLabel, getGeneralAverage, subscribeToGrades } from '../../services/academicRecords.js';
 import { formatGrade } from '../../lib/utils.js';
@@ -17,6 +19,7 @@ export default function TeacherStudents() {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [classFilter, setClassFilter] = useState('all');
+  const [sexFilter, setSexFilter] = useState('all');
 
   const [refresh, setRefresh] = useState(0);
   useEffect(() => subscribeToGrades(() => setRefresh((t) => t + 1)), []);
@@ -30,19 +33,20 @@ export default function TeacherStudents() {
       const matchesClass = classFilter === 'all' || s.classId === classFilter;
       const matchesQuery =
         !q || s.name.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q) || s.lrn.includes(q);
-      return matchesClass && matchesQuery;
+      return matchesClass && matchesQuery && (sexFilter === 'all' || studentGroup(s) === sexFilter);
     });
-  }, [students, query, classFilter]);
+  }, [students, query, classFilter, sexFilter]);
+  const groups = groupStudents(filtered);
 
   return (
     <PageContainer
       title="Students"
       icon={Users}
-      description="Every learner enrolled in a class or subject assigned to you."
+      description="Assigned students grouped by male and female, alphabetically by surname."
       actions={<Link to="/teacher/students/create"><Button icon={UserPlus}>Create Student Account</Button></Link>}
     >
       <Card className="mb-5">
-        <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <div className="sm:col-span-2">
             <Input
               label="Search"
@@ -58,6 +62,7 @@ export default function TeacherStudents() {
             onChange={(e) => setClassFilter(e.target.value)}
             options={[{ value: 'all', label: 'All Sections' }, ...classes.map((c) => ({ value: c.id, label: getClassLabel(c.id) }))]}
           />
+          <Select label="Group" value={sexFilter} onChange={event => setSexFilter(event.target.value)} options={[{ value: 'all', label: 'Male & Female' }, { value: 'Male', label: 'Male' }, { value: 'Female', label: 'Female' }]}/>
         </CardBody>
       </Card>
 
@@ -77,11 +82,12 @@ export default function TeacherStudents() {
                   <Th align="right">Action</Th>
                 </tr>
               </THead>
-              <TBody>
-                {filtered.map((s) => (
+              {groups.map(group => <TBody key={group.label}>
+                <StudentGroupRow label={group.label} count={group.items.length} colSpan={6}/>
+                {group.items.map((s) => (
                   <tr key={s.studentId}>
                     <Td className="text-slate-500">{s.lrn}</Td>
-                    <Td className="font-medium text-slate-900">{s.name}</Td>
+                    <Td className="font-medium text-slate-900">{studentRegisterName(s)}</Td>
                     <Td>{getClassLabel(s.classId)}</Td>
                     <Td align="right" className="tabular-nums">{formatGrade(getGeneralAverage(s.studentId))}</Td>
                     <Td align="right"><Badge tone="emerald">{s.status}</Badge></Td>
@@ -92,7 +98,7 @@ export default function TeacherStudents() {
                     </Td>
                   </tr>
                 ))}
-              </TBody>
+              </TBody>)}
             </Table>
           )}
         </CardBody>

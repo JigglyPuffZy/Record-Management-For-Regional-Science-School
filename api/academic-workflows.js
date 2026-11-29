@@ -15,7 +15,7 @@ export function createHandler(getDatabase = database) {
           db.from('classes').select('*').order('school_year_id'),
           db.from('subjects').select('id, name').eq('is_active', true).order('sort_order'),
           db.from('app_accounts').select('linked_id, name').eq('role', 'teacher').eq('status', 'approved'),
-          db.from('students').select('student_id, display_name, lrn, class_id, status').eq('status', 'Active'),
+          db.from('students').select('student_id, display_name, first_name, last_name, middle_name, name_extension, sex, lrn, class_id, status').eq('status', 'Active'),
           db.from('teaching_assignments').select('teacher_id, class_id, subject_id'),
         ]);
         results.forEach(result => check(result.error));

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { Save, Printer, ClipboardList, Search } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import Badge from '../ui/Badge.jsx';
@@ -13,6 +13,8 @@ import {
   computeInitialGrade,
 } from '../../lib/classRecordSheet.js';
 import { transmuteInitialGrade } from '../../lib/transmutation.js';
+import StudentGroupRow from '../ui/StudentGroupRow.jsx';
+import { groupStudents } from '../../lib/studentOrder.js';
 
 function GroupHeader({ title, detail, tone, colSpan = 1, rowSpan = 1 }) {
   return (
@@ -159,7 +161,9 @@ export default function DepEdClassRecordSheet({
                 <td className="cr-td no-print" />
               </tr>
               {!rows.length && <tr><td colSpan={counts.ww + counts.pt + counts.qa + 6}><EmptyState icon={ClipboardList} title="No students match your search" description="Clear the search to see the class roster." /></td></tr>}
-              {rows.map((row, index) => {
+              {groupStudents(rows, row => row.student).map(group => <Fragment key={group.label}>
+              <StudentGroupRow label={group.label} count={group.items.length} colSpan={counts.ww + counts.pt + counts.qa + 6}/>
+              {group.items.map((row, index) => {
                 const studentId = row.student.studentId;
                 const scores = scoresByStudent[studentId];
                 const initial = scores ? computeInitialGrade(scores, gradeComponents, totalPoints) : null;
@@ -244,7 +248,7 @@ export default function DepEdClassRecordSheet({
                     </td>
                   </tr>
                 );
-              })}
+              })}</Fragment>)}
             </tbody>
           </table>
         </div>
